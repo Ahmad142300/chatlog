@@ -3,6 +3,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 import 'package:uuid/uuid.dart';
 import 'key_service.dart';
+import 'package:flutter/foundation.dart';
 
 class DeviceRegistrationService {
   // Singleton instance
@@ -13,9 +14,12 @@ class DeviceRegistrationService {
 
   static const _secureStorage = FlutterSecureStorage();
 
-  static const String _privateKeyStorageKey = 'device_x25519_private_key';
-  static const String _deviceIDStorageKey = 'device_id';
-
+  static const String _privateKeyStorageKey = kDebugMode
+      ? 'device_x25519_private_key_dev'
+      : 'device_x25519_private_key';
+  static const String _deviceIDStorageKey = kDebugMode
+      ? 'device_id_dev'
+      : 'device_id';
   static String? _cachedDeviceId;
 
   /// Synchronous getter to fetch the active device ID instantly from RAM

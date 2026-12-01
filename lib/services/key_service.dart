@@ -1,12 +1,16 @@
 import 'dart:convert';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/foundation.dart';
 
 class KeyService {
   static const _storage = FlutterSecureStorage();
-  static const _privateKeyStorageKey = 'device_x25519_private_key';
-  static const _publicKeyStorageKey = 'device_x25519_public_key';
-
+  static const _privateKeyStorageKey = kDebugMode
+      ? 'device_x25519_private_key_dev'
+      : 'device_x25519_private_key';
+  static const _publicKeyStorageKey = kDebugMode
+      ? 'device_x25519_public_key_dev'
+      : 'device_x25519_public_key';
   final _algorithm = X25519();
 
   Future<String> generateAndSaveDeviceKeys() async {

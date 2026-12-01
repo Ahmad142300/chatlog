@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
@@ -21,7 +22,9 @@ class DatabaseService {
 
   cipher.Database? _database;
   static const _secureStorage = FlutterSecureStorage();
-  static const _dbKeyStorageKey = 'db_passphrase';
+  static const _dbKeyStorageKey = kDebugMode
+      ? 'db_encryption_key_dev'
+      : 'db_passphrase';
 
   // Retrieve existing database instance or initialize a new encrypted instance
   Future<cipher.Database> get database async {
@@ -52,8 +55,8 @@ class DatabaseService {
     } else {
       dbDir = await cipher.getDatabasesPath();
     }
-
-    final path = join(dbDir, 'app_database.db');
+    final dbFileName = kDebugMode ? 'app_database_dev.db' : 'app_database.db';
+    final path = join(dbDir, dbFileName);
 
     // 3. Open database using Desktop FFI or Mobile native channels
     if (Platform.isLinux || Platform.isMacOS || Platform.isWindows) {
@@ -159,7 +162,8 @@ Future<Directory> getAppMediaDirectory() async {
       ? await getApplicationSupportDirectory()
       : await getApplicationDocumentsDirectory();
 
-  final Directory mediaDir = Directory(join(baseDir.path, 'media'));
+  final envFolder = kDebugMode ? 'media_dev' : 'media';
+  final Directory mediaDir = Directory(join(baseDir.path, envFolder));
 
   if (!await mediaDir.exists()) {
     await mediaDir.create(recursive: true);
