@@ -26,7 +26,6 @@ class LoginPage extends StatelessWidget {
 
       // 2. Connect to Host over TCP, exchange keys, and clone encrypted DB
       await PairingClientService().joinAndCloneDatabase(payload.trim());
-
       if (!context.mounted) return;
       Navigator.pushReplacement(
         context,
@@ -69,7 +68,7 @@ class LoginPage extends StatelessWidget {
         ),
       );
     }
-
+    bool handled = false;
     return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -79,8 +78,10 @@ class LoginPage extends StatelessWidget {
           height: 260,
           child: MobileScanner(
             onDetect: (capture) {
+              if (handled) return;
               final rawValue = capture.barcodes.firstOrNull?.rawValue;
               if (rawValue != null && rawValue.isNotEmpty) {
+                handled = true;
                 Navigator.pop(ctx, rawValue);
               }
             },

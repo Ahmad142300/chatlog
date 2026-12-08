@@ -52,7 +52,6 @@ class _ChatLogPageState extends State<ChatLogPage> {
     const threshold = 300.0;
 
     if (pixels <= threshold && !_isLoadingMore && _hasMore) {
-      print("printing more!!!");
       _loadMessages(limit: 30, offset: _messages.length);
     }
   }

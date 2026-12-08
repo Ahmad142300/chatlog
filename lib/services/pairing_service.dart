@@ -64,7 +64,7 @@ class PairingHostService {
     final localId = DeviceRegistrationService.deviceId!;
     final localPubKey = await KeyService().getPublicKeyBase64();
 
-    _server = await ServerSocket.bind(InternetAddress.anyIPv4, 0);
+    _server = await ServerSocket.bind(InternetAddress.anyIPv4, 45455);
     _server!.listen((client) => _handleClient(client, pin, onPairedSuccess));
 
     return jsonEncode({
