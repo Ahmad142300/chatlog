@@ -44,6 +44,8 @@ dependencies:
   package_info_plus: ^10.2.2 # Reads current installed app version
   http: ^1.2.0              # Queries GitHub Releases API & downloads binary
   open_filex: ^4.5.0        # Triggers Android APK installer intent
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^7.2.0
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8

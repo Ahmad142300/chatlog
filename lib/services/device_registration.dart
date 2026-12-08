@@ -4,6 +4,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 import 'package:uuid/uuid.dart';
 import 'key_service.dart';
 import 'package:flutter/foundation.dart';
+import 'models.dart';
 
 class DeviceRegistrationService {
   // Singleton instance
@@ -39,10 +40,20 @@ class DeviceRegistrationService {
 
   /// Checks OS Secure Storage to determine if the device is new
   static Future<bool> isNewDevice() async {
-    final String? privateKey = await _secureStorage.read(
-      key: _privateKeyStorageKey,
+    final deviceId = await _secureStorage.read(key: _deviceIDStorageKey);
+    final privateKey = await _secureStorage.read(key: _privateKeyStorageKey);
+    if (deviceId == null || privateKey == null) return true;
+
+    // Verify the row also exists in the active SQLite database
+    final db = await DatabaseService().database;
+    final rows = await db.query(
+      'devices',
+      columns: ['device_id'],
+      where: 'device_id = ?',
+      whereArgs: [deviceId],
+      limit: 1,
     );
-    return privateKey == null;
+    return rows.isEmpty;
   }
 
   /// Registers the device, writes keys/UUID to storage, populates SQLCipher, and caches ID in RAM
@@ -74,6 +85,12 @@ class DeviceRegistrationService {
   static Future<void> clearDeviceRegistration() async {
     await _secureStorage.delete(key: _privateKeyStorageKey);
     await _secureStorage.delete(key: _deviceIDStorageKey);
+    _cachedDeviceId = null;
+  }
+
+  static Future<void> resetRegistration() async {
+    await _secureStorage.delete(key: _deviceIDStorageKey);
+    await _secureStorage.delete(key: _privateKeyStorageKey);
     _cachedDeviceId = null;
   }
 }

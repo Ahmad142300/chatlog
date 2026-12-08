@@ -10,11 +10,13 @@ import 'package:path/path.dart' as p;
 import 'package:file_picker/file_picker.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:uuid/uuid.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../services/device_registration.dart';
 import '../services/models.dart';
 import '../services/device_identity.dart';
 import '../services/update_ui.dart';
+import '../services/pairing_service.dart';
 import 'login.dart';
 
 class ChatLogPage extends StatefulWidget {
@@ -307,6 +309,51 @@ class _ChatLogPageState extends State<ChatLogPage> {
     super.dispose();
   }
 
+  Future<void> _showLinkDeviceDialog() async {
+    final hostService = PairingHostService();
+    final payload = await hostService.startHosting(
+      onPairedSuccess: () {
+        if (mounted && Navigator.canPop(context)) {
+          Navigator.pop(context);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('New device paired successfully')),
+          );
+        }
+      },
+    );
+
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Link a Device'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 220,
+              height: 220,
+              child: QrImageView(data: payload, backgroundColor: Colors.white),
+            ),
+            const SizedBox(height: 12),
+            SelectableText(
+              payload,
+              style: const TextStyle(fontSize: 10),
+              maxLines: 3,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+    await hostService.stopHosting();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -321,6 +368,11 @@ class _ChatLogPageState extends State<ChatLogPage> {
             ),
             tooltip: 'Check for Updates',
             onPressed: () => UpdateUI.checkWithFeedback(context),
+          ),
+          IconButton(
+            icon: const Icon(Icons.qr_code_2),
+            tooltip: 'Link new device',
+            onPressed: _showLinkDeviceDialog,
           ),
         ],
       ),

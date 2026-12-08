@@ -57,4 +57,20 @@ class KeyService {
       type: KeyPairType.x25519,
     );
   }
+
+  Future<Uint8List> getPrivateKeyBytes() async {
+    final encoded = await _storage.read(key: _privateKeyStorageKey);
+    if (encoded == null) {
+      throw StateError('Local private key missing from secure storage');
+    }
+    return base64Decode(encoded);
+  }
+
+  Future<String> getPublicKeyBase64() async {
+    final encoded = await _storage.read(key: _publicKeyStorageKey);
+    if (encoded == null) {
+      throw StateError('Local public key missing from secure storage');
+    }
+    return encoded;
+  }
 }

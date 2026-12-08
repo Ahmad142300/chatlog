@@ -4,11 +4,97 @@ import '../services/device_registration.dart';
 import '../services/models.dart';
 import 'chat_log.dart';
 import '../services/update_ui.dart';
+import 'dart:io';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import '../services/pairing_service.dart';
 
 class LoginPage extends StatelessWidget {
   const LoginPage({super.key, required this.db});
 
   final Database db;
+  Future<void> _onJoinExistingSession(BuildContext context) async {
+    // 1. Register local device_id & X25519 keys first so this device has a public key to send
+    await DeviceRegistrationService.registerDevice(db);
+
+    try {
+      if (!context.mounted) return;
+      final payload = await _promptForPairingPayload(context);
+      if (payload == null || payload.trim().isEmpty) {
+        await DeviceRegistrationService.resetRegistration();
+        return;
+      }
+
+      // 2. Connect to Host over TCP, exchange keys, and clone encrypted DB
+      await PairingClientService().joinAndCloneDatabase(payload.trim());
+
+      if (!context.mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => ChatLogPage(db: db)),
+      );
+    } catch (e) {
+      // 3. Roll back temporary keys on failure so LoginPage remains active on restart
+      await DeviceRegistrationService.resetRegistration();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Pairing failed: $e')));
+    }
+  }
+
+  Future<String?> _promptForPairingPayload(BuildContext context) async {
+    if (Platform.isLinux || Platform.isMacOS || Platform.isWindows) {
+      final controller = TextEditingController();
+      return showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Enter Pairing Code'),
+          content: TextField(
+            controller: controller,
+            decoration: const InputDecoration(
+              hintText: '{"ip": "...", "port": ...}',
+            ),
+            maxLines: 3,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, controller.text),
+              child: const Text('Connect'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Scan Host QR Code'),
+        content: SizedBox(
+          width: 260,
+          height: 260,
+          child: MobileScanner(
+            onDetect: (capture) {
+              final rawValue = capture.barcodes.firstOrNull?.rawValue;
+              if (rawValue != null && rawValue.isNotEmpty) {
+                Navigator.pop(ctx, rawValue);
+              }
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,11 +151,9 @@ class LoginPage extends StatelessWidget {
                 height: 56.0,
                 child: FilledButton(
                   // style: AppButtonStyles.primaryWithHoverBorder(context),
-                  onPressed: () {
-                    print("Pair with existing device button pressed");
-                  },
+                  onPressed: () => _onJoinExistingSession(context),
                   child: Text(
-                    "Pair with existing device",
+                    "Join existing session",
                     style: TextStyle(color: colorScheme.onPrimary),
                   ),
                 ),
