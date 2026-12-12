@@ -20,7 +20,7 @@ class LoginPage extends StatelessWidget {
       if (!context.mounted) return;
       final payload = await _promptForPairingPayload(context);
       if (payload == null || payload.trim().isEmpty) {
-        await DeviceRegistrationService.resetRegistration();
+        await DeviceRegistrationService.clearDeviceRegistration();
         return;
       }
 
@@ -33,7 +33,7 @@ class LoginPage extends StatelessWidget {
       );
     } catch (e) {
       // 3. Roll back temporary keys on failure so LoginPage remains active on restart
-      await DeviceRegistrationService.resetRegistration();
+      await DeviceRegistrationService.clearDeviceRegistration();
       if (!context.mounted) return;
       ScaffoldMessenger.of(
         context,

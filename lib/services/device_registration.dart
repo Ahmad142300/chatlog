@@ -87,10 +87,4 @@ class DeviceRegistrationService {
     await _secureStorage.delete(key: _deviceIDStorageKey);
     _cachedDeviceId = null;
   }
-
-  static Future<void> resetRegistration() async {
-    await _secureStorage.delete(key: _deviceIDStorageKey);
-    await _secureStorage.delete(key: _privateKeyStorageKey);
-    _cachedDeviceId = null;
-  }
 }

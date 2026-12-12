@@ -114,6 +114,45 @@ class PairingHostService {
       client.add(header.buffer.asUint8List());
       client.add(encrypted);
       await client.flush();
+
+      final docsDir = await getAppMediaDirectory();
+      final attachments = snapshot['attachments'] as List<Map<String, dynamic>>;
+
+      // Collect unique valid files on disk
+      final filesToSend = <String, File>{};
+      for (final att in attachments) {
+        final relPath =
+            att['file_path']
+                as String?; // adjust column name to match your schema
+        if (relPath == null || relPath.isEmpty) continue;
+        final file = File('${docsDir.path}/$relPath');
+        if (await file.exists()) {
+          filesToSend[relPath] = file;
+        }
+      }
+
+      // Write 4-byte file count
+      final countHeader = ByteData(4)..setUint32(0, filesToSend.length);
+      client.add(countHeader.buffer.asUint8List());
+
+      // Stream each encrypted file
+      for (final entry in filesToSend.entries) {
+        final encPath = await PairingCrypto.encrypt(
+          Uint8List.fromList(utf8.encode(entry.key)),
+          sessionKey,
+        );
+        final fileBytes = await entry.value.readAsBytes();
+        final encFile = await PairingCrypto.encrypt(fileBytes, sessionKey);
+
+        final pathLen = ByteData(4)..setUint32(0, encPath.length);
+        final fileLen = ByteData(8)..setUint64(0, encFile.length);
+
+        client.add(pathLen.buffer.asUint8List());
+        client.add(encPath);
+        client.add(fileLen.buffer.asUint8List());
+        client.add(encFile);
+        await client.flush();
+      }
       onPairedSuccess?.call();
     } finally {
       await client.close();
@@ -172,6 +211,49 @@ class PairingClientService {
       final snapshot =
           jsonDecode(utf8.decode(decrypted)) as Map<String, dynamic>;
 
+      final docsDir = await getAppMediaDirectory();
+      var offset = 4 + len;
+
+      if (offset + 4 <= raw.length) {
+        final fileCount = ByteData.sublistView(
+          raw,
+          offset,
+          offset + 4,
+        ).getUint32(0);
+        offset += 4;
+
+        for (var i = 0; i < fileCount; i++) {
+          final pathLen = ByteData.sublistView(
+            raw,
+            offset,
+            offset + 4,
+          ).getUint32(0);
+          offset += 4;
+          final relPath = utf8.decode(
+            await PairingCrypto.decrypt(
+              raw.sublist(offset, offset + pathLen),
+              sessionKey,
+            ),
+          );
+          offset += pathLen;
+
+          final fileLen = ByteData.sublistView(
+            raw,
+            offset,
+            offset + 8,
+          ).getUint64(0);
+          offset += 8;
+          final fileBytes = await PairingCrypto.decrypt(
+            raw.sublist(offset, offset + fileLen),
+            sessionKey,
+          );
+          offset += fileLen;
+
+          final outFile = File('${docsDir.path}/$relPath');
+          await outFile.parent.create(recursive: true);
+          await outFile.writeAsBytes(fileBytes, flush: true);
+        }
+      }
       final db = await DatabaseService().database;
       await db.transaction((txn) async {
         for (final row in (snapshot['devices'] as List)) {
