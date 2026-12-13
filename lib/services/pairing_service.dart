@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'dart:ui';
 import 'package:cryptography/cryptography.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart' show ConflictAlgorithm;
+import 'package:path/path.dart';
 
 import 'device_registration.dart';
 import 'key_service.dart';
@@ -115,22 +116,25 @@ class PairingHostService {
       client.add(encrypted);
       await client.flush();
 
-      final docsDir = await getAppMediaDirectory();
+      /////////////////// START
+      final mediaDir = await getAppMediaDirectory();
       final attachments = snapshot['attachments'] as List<Map<String, dynamic>>;
 
-      // Collect unique valid files on disk
       final filesToSend = <String, File>{};
       for (final att in attachments) {
-        final relPath =
-            att['file_path']
-                as String?; // adjust column name to match your schema
-        if (relPath == null || relPath.isEmpty) continue;
-        final file = File('${docsDir.path}/$relPath');
+        final rawPath = att['file_path'] as String?;
+        if (rawPath == null || rawPath.isEmpty) continue;
+
+        final fileName = basename(rawPath);
+        final file = File(rawPath); // rawPath is already absolute on host
+        final fallbackFile = File(join(mediaDir.path, fileName));
+
         if (await file.exists()) {
-          filesToSend[relPath] = file;
+          filesToSend[fileName] = file;
+        } else if (await fallbackFile.exists()) {
+          filesToSend[fileName] = fallbackFile;
         }
       }
-
       // Write 4-byte file count
       final countHeader = ByteData(4)..setUint32(0, filesToSend.length);
       client.add(countHeader.buffer.asUint8List());
@@ -153,6 +157,7 @@ class PairingHostService {
         client.add(encFile);
         await client.flush();
       }
+      //////// END
       onPairedSuccess?.call();
     } finally {
       await client.close();
@@ -198,7 +203,7 @@ class PairingClientService {
       final builder = await socket.fold<BytesBuilder>(
         BytesBuilder(),
         (b, chunk) => b..add(chunk),
-      );
+      ); //this will read all data until the socket is closed
       final raw = builder.takeBytes();
       final len = ByteData.sublistView(raw, 0, 4).getUint32(0);
       final encrypted = raw.sublist(4, 4 + len);
@@ -211,7 +216,8 @@ class PairingClientService {
       final snapshot =
           jsonDecode(utf8.decode(decrypted)) as Map<String, dynamic>;
 
-      final docsDir = await getAppMediaDirectory();
+      //////// START
+      final mediaDir = await getAppMediaDirectory();
       var offset = 4 + len;
 
       if (offset + 4 <= raw.length) {
@@ -229,7 +235,7 @@ class PairingClientService {
             offset + 4,
           ).getUint32(0);
           offset += 4;
-          final relPath = utf8.decode(
+          final fileName = utf8.decode(
             await PairingCrypto.decrypt(
               raw.sublist(offset, offset + pathLen),
               sessionKey,
@@ -249,11 +255,12 @@ class PairingClientService {
           );
           offset += fileLen;
 
-          final outFile = File('${docsDir.path}/$relPath');
+          final outFile = File(join(mediaDir.path, basename(fileName)));
           await outFile.parent.create(recursive: true);
           await outFile.writeAsBytes(fileBytes, flush: true);
         }
       }
+      ///////  END
       final db = await DatabaseService().database;
       await db.transaction((txn) async {
         for (final row in (snapshot['devices'] as List)) {
@@ -273,9 +280,14 @@ class PairingClientService {
           );
         }
         for (final row in (snapshot['attachments'] as List)) {
+          final map = Map<String, dynamic>.from(row as Map);
+          final rawPath = map['file_path'] as String?;
+          if (rawPath != null && rawPath.isNotEmpty) {
+            map['file_path'] = join(mediaDir.path, basename(rawPath));
+          }
           await txn.insert(
             'attachments',
-            Map<String, dynamic>.from(row as Map),
+            map,
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
         }
