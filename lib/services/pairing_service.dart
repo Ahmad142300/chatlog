@@ -166,14 +166,53 @@ class PairingHostService {
   }
 
   Future<String> _getLocalLanIp() async {
-    for (final iface in await NetworkInterface.list(
+    final interfaces = await NetworkInterface.list(
       type: InternetAddressType.IPv4,
-    )) {
+      includeLinkLocal: false,
+    );
+
+    // 1. Prefer private LAN addresses on Wi-Fi / Ethernet interfaces
+    for (final iface in interfaces) {
+      final name = iface.name.toLowerCase();
+      final isLanIface =
+          name.startsWith('wlan') ||
+          name.startsWith('en') ||
+          name.startsWith('eth') ||
+          name.startsWith('wl');
+      if (!isLanIface) continue;
+
       for (final addr in iface.addresses) {
-        if (!addr.isLoopback) return addr.address;
+        if (!addr.isLoopback && _isPrivateLanIp(addr.address)) {
+          return addr.address;
+        }
       }
     }
+
+    // 2. Fallback: any private LAN IPv4 that isn't cellular/VPN/Docker
+    for (final iface in interfaces) {
+      final name = iface.name.toLowerCase();
+      if (name.startsWith('rmnet') ||
+          name.startsWith('ccmni') ||
+          name.startsWith('v4-') ||
+          name.startsWith('tun') ||
+          name.startsWith('docker') ||
+          name.startsWith('br-')) {
+        continue;
+      }
+      for (final addr in iface.addresses) {
+        if (!addr.isLoopback && _isPrivateLanIp(addr.address)) {
+          return addr.address;
+        }
+      }
+    }
+
     throw Exception('No LAN IPv4 address found');
+  }
+
+  bool _isPrivateLanIp(String ip) {
+    return ip.startsWith('192.168.') ||
+        ip.startsWith('10.') ||
+        RegExp(r'^172\.(1[6-9]|2\d|3[0-1])\.').hasMatch(ip);
   }
 
   Future<void> stopHosting() async {
