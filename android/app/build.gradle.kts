@@ -50,9 +50,12 @@ android {
             }
         }
     buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+        getByName("debug") {
+            applicationIdSuffix = ".debug"
+            resValue("string", "app_name", "Personal Chat (Dev)")
+        }
+        getByName("release") {
+            resValue("string", "app_name", "Personal Chat")
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
