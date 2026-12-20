@@ -353,6 +353,10 @@ class _ChatLogPageState extends State<ChatLogPage> {
     await hostService.stopHosting();
   }
 
+  void _insertNewLine() {
+    _insertTextAtCursor('\n');
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -680,6 +684,11 @@ class _ChatLogPageState extends State<ChatLogPage> {
             padding: const EdgeInsets.fromLTRB(8.0, 8.0, 8.0, 16.0),
             child: CallbackShortcuts(
               bindings: {
+                const SingleActivator(LogicalKeyboardKey.enter): _sendMessage,
+                const SingleActivator(LogicalKeyboardKey.enter, shift: true):
+                    _insertNewLine,
+                const SingleActivator(LogicalKeyboardKey.enter, control: true):
+                    _insertNewLine,
                 const SingleActivator(LogicalKeyboardKey.keyV, control: true):
                     _handleClipboardPaste,
                 const SingleActivator(LogicalKeyboardKey.keyV, meta: true):
@@ -691,6 +700,8 @@ class _ChatLogPageState extends State<ChatLogPage> {
                     child: TextField(
                       controller: _textController,
                       cursorColor: Colors.white,
+                      textInputAction: TextInputAction.newline,
+                      onSubmitted: (_) => _sendMessage(),
                       style: const TextStyle(color: Colors.white),
                       minLines: 1,
                       maxLines: 4,
